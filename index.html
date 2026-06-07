@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whisper Transcript Cleaner</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 1000px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f7f7f7;
+      color: #222;
+    }
+
+    h1 {
+      margin-bottom: 5px;
+    }
+
+    p {
+      color: #555;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 260px;
+      padding: 14px;
+      font-size: 14px;
+      font-family: monospace;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      resize: vertical;
+      background: white;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 20px;
+    }
+
+    button {
+      padding: 12px 18px;
+      font-size: 15px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background: #222;
+      color: white;
+      margin-right: 10px;
+      margin-top: 15px;
+    }
+
+    button.secondary {
+      background: #555;
+    }
+
+    #status {
+      margin-top: 15px;
+      font-weight: bold;
+    }
+
+    @media (max-width: 800px) {
+      .row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Whisper Transcript Cleaner</h1>
+  <p>
+    Paste raw Whisper JSON. It keeps only <b>start</b>, <b>end</b>, and <b>text</b>.
+  </p>
+
+  <div class="row">
+    <div>
+      <h3>Raw Transcript JSON</h3>
+      <textarea id="input" placeholder='Paste Whisper JSON here...'></textarea>
+    </div>
+
+    <div>
+      <h3>Cleaned JSON</h3>
+      <textarea id="output" readonly></textarea>
+    </div>
+  </div>
+
+  <button onclick="cleanTranscript()">Clean Transcript</button>
+  <button class="secondary" onclick="copyOutput()">Copy Output</button>
+  <button class="secondary" onclick="downloadOutput()">Download JSON</button>
+  <button class="secondary" onclick="clearAll()">Clear</button>
+
+  <div id="status"></div>
+
+  <script>
+    function cleanTranscript() {
+      const input = document.getElementById("input").value.trim();
+      const output = document.getElementById("output");
+      const status = document.getElementById("status");
+
+      status.textContent = "";
+      output.value = "";
+
+      if (!input) {
+        status.textContent = "Please paste transcript JSON first.";
+        return;
+      }
+
+      try {
+        const data = JSON.parse(input);
+
+        let segments;
+
+        if (Array.isArray(data)) {
+          segments = data;
+        } else if (Array.isArray(data.segments)) {
+          segments = data.segments;
+        } else {
+          throw new Error("Expected JSON array or object with segments array.");
+        }
+
+        const cleaned = segments
+          .map(segment => ({
+            start: roundTime(segment.start),
+            end: roundTime(segment.end),
+            text: String(segment.text || "").trim()
+          }))
+          .filter(segment => segment.text && segment.start !== null && segment.end !== null);
+
+        output.value = JSON.stringify(cleaned, null, 2);
+
+        status.textContent = `Done. Cleaned ${cleaned.length} segments.`;
+      } catch (error) {
+        status.textContent = "Invalid JSON: " + error.message;
+      }
+    }
+
+    function roundTime(value) {
+      const num = Number(value);
+      if (!Number.isFinite(num)) return null;
+      return Math.round(num * 100) / 100;
+    }
+
+    async function copyOutput() {
+      const output = document.getElementById("output").value;
+      const status = document.getElementById("status");
+
+      if (!output) {
+        status.textContent = "Nothing to copy.";
+        return;
+      }
+
+      await navigator.clipboard.writeText(output);
+      status.textContent = "Copied cleaned JSON.";
+    }
+
+    function downloadOutput() {
+      const output = document.getElementById("output").value;
+      const status = document.getElementById("status");
+
+      if (!output) {
+        status.textContent = "Nothing to download.";
+        return;
+      }
+
+      const blob = new Blob([output], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cleaned-transcript.json";
+      a.click();
+
+      URL.revokeObjectURL(url);
+      status.textContent = "Downloaded cleaned JSON.";
+    }
+
+    function clearAll() {
+      document.getElementById("input").value = "";
+      document.getElementById("output").value = "";
+      document.getElementById("status").textContent = "";
+    }
+  </script>
+</body>
+</html>
